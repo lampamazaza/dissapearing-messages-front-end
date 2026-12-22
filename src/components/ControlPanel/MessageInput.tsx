@@ -1,65 +1,70 @@
-import { Accessor, createEffect, createSignal, Setter } from "solid-js";
-import type { JSX } from 'solid-js';
+import { useEffect, useState } from "react";
+import type { ChangeEvent, KeyboardEvent } from "react";
 
 export function MessageInput(props: {
-  onSubmit: (event: JSX.EventHandler<HTMLFormElement, SubmitEvent>) => Promise<void>;
+  onSubmit: () => void;
   id: string;
   name: string;
-  value: Accessor<string>
-  setValue: Setter<string>
+  value: string;
+  setValue: (value: string) => void;
   maxLength: number;
   required: boolean;
 }) {
-  const [rows, setRows] = createSignal(1);
+  const [rows, setRows] = useState(1);
 
-  const handleChange = (event) => {
+  const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
     const minRows = 1;
     const maxRows = 10;
     const textareaLineHeight = 24;
+    const target = event.target;
 
-    const previousRows = event.target.rows;
-    event.target.rows = minRows; // reset number of rows in textarea
+    const previousRows = target.rows;
+    target.rows = minRows; // reset number of rows in textarea
 
-    const currentRows = ~~(event.target.scrollHeight / textareaLineHeight);
+    const currentRows = ~~(target.scrollHeight / textareaLineHeight);
 
     if (currentRows === previousRows) {
-      event.target.rows = currentRows;
+      target.rows = currentRows;
     }
 
     if (currentRows >= maxRows) {
-      event.target.rows = maxRows;
-      event.target.scrollTop = event.target.scrollHeight;
+      target.rows = maxRows;
+      target.scrollTop = target.scrollHeight;
     }
 
-    setRows(currentRows < maxRows ? currentRows : maxRows);
-    props.setValue(event.currentTarget.value)
+    setRows(currentRows < maxRows ? Math.max(currentRows, minRows) : maxRows);
+    props.setValue(target.value);
   };
 
-  const onKeyPress = (event) => {
-    if (event.which === 13 && !event.shiftKey) {
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
       event.preventDefault();
       setRows(1);
-      props.onSubmit(event);
+      props.onSubmit();
     }
   };
 
-  createEffect(() => {
-    if (props.value() === "") {
-      setRows(1)
+  useEffect(() => {
+    if (props.value === "") {
+      setRows(1);
     }
-  })
+  }, [props.value]);
 
   return (
     <textarea
       id={props.id}
       name={props.name}
-      rows={rows()}
-      value={props.value()}
+      rows={rows}
+      value={props.value}
       maxLength={props.maxLength}
-      onInput={handleChange}
+      onChange={handleChange}
       required={props.required}
-      onKeyPress={onKeyPress}
-      class="block resize-none mx-4 p-2.5 w-full text-sm text-gray-900 bg-white rounded-lg border border-gray-300 focus:ring-blue-500 focus:border-blue-500"
+      onKeyDown={onKeyDown}
+      className="block resize-none mx-4 p-2.5 w-full text-sm text-gray-900 bg-white rounded-lg border border-gray-300 focus:ring-blue-500 focus:border-blue-500"
       placeholder="Your message..."
     ></textarea>
   );

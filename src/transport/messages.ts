@@ -5,10 +5,11 @@ import { Chat, User, Message, MessagesPollingUpdates } from "@/types/api";
 export interface IMessageTransport {
   getChatsByUserId: () => Promise<Chat[]>;
   // pollingSubscriber: () => Promise<MessagesPollingUpdates>;
-  getMessagesInChat: (publicKey: string) => Promise<Message[]>;
+  getMessagesInChat: (chatId: string) => Promise<Message[]>;
+  openChat: (toPublicKey: string) => Promise<{ chatId: string }>;
   getUserByAlias: (alias: string) => Promise<User>;
   sendMessage: (payload: {
-    toPublicKey: string;
+    chatId: string;
     message: string;
   }) => Promise<Message>;
   getUserbyPublicKey: (publicKey: string) => Promise<User>;
@@ -52,8 +53,11 @@ export function initMessengerTransportService({
     return response.json();
   }
 
-  async function getMessagesInChat(publicKey) {
-    const response = await ft(`${MSG_ROOT}/${publicKey}`);
+  async function openChat(toPublicKey: string) {
+    const response = await ft(CHATS_ROOT, {
+      method: "POST",
+      body: JSON.stringify({ toPublicKey }),
+    });
     if (response.status === 401) {
       onAuthFail();
       return;
@@ -61,10 +65,16 @@ export function initMessengerTransportService({
     return response.json();
   }
 
-  async function sendMessage(payload: {
-    toPublicKey: string;
-    message: string;
-  }) {
+  async function getMessagesInChat(chatId) {
+    const response = await ft(`${MSG_ROOT}/${chatId}`);
+    if (response.status === 401) {
+      onAuthFail();
+      return;
+    }
+    return response.json();
+  }
+
+  async function sendMessage(payload: { chatId: string; message: string }) {
     const response = await ft(MSG_ROOT, {
       method: "POST",
       body: JSON.stringify(payload),
@@ -76,22 +86,12 @@ export function initMessengerTransportService({
     return response.json();
   }
 
-  // async function pollingSubscriber() {
-  //   const response = await ft(`${MSG_ROOT}/subscribe`, {
-  //     method: "POST",
-  //   });
-  //   if (response.status === 401) {
-  //     onAuthFail();
-  //     return;
-  //   }
-  //   return response.json();
-  // }
 
   return {
     getChatsByUserId,
     getMessagesInChat,
+    openChat,
     sendMessage,
-    // pollingSubscriber,
     getUserByAlias,
     getUserbyPublicKey,
   };

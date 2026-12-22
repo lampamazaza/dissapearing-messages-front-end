@@ -1,10 +1,5 @@
-import { createEffect, children } from "solid-js";
+import type { ReactNode } from "react";
 
-export const Menu = (props: { children }) => {
-  const c = children(() => props.children);
-  return (
-    <div class="bg-white border-r border-gray-200 relative">
-      {c()}
-    </div>
-  );
+export const Menu = ({ children }: { children: ReactNode }) => {
+  return <div className="bg-white border-r border-gray-200 relative">{children}</div>;
 };

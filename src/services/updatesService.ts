@@ -10,13 +10,9 @@ export function initMessagesUpdatesService({
   onUpdate: (data: Message) => void;
   messageEncryptionService: IMessageEncryptionService;
   userIdentifier: string;
-}) {
-  const PRIVATE_KEY_QUERY_PARAM_NAME = "pk";
+}): () => void {
   const socket = io(import.meta.env.VITE_UPDATES_ROOT, {
     withCredentials: true,
-    query: {
-      [PRIVATE_KEY_QUERY_PARAM_NAME]: userIdentifier,
-    },
   });
   socket.connect();
   socket.emit("subscribe", userIdentifier);
@@ -28,4 +24,9 @@ export function initMessagesUpdatesService({
 
     onUpdate(message);
   });
+
+  return () => {
+    socket.off("update");
+    socket.disconnect();
+  };
 }

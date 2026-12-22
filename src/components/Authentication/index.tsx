@@ -1,8 +1,8 @@
+import { useState } from "react";
 import { AuthenticatePanel } from "./AuthenticatePanel";
 import { EnterPasscode } from "./EnterPasscode";
 import { CreateAccount } from "./CreateAccount";
 import { Welcome } from "./Welcome";
-import { createSignal, Switch, Match } from "solid-js";
 
 enum AUTH_STEPS {
   INITIAL,
@@ -11,25 +11,23 @@ enum AUTH_STEPS {
   ENTER_PASS,
 }
 
-export function Authentication(props) {
-  const [step, setStep] = createSignal(
+type Credentials = { alias: string; passcode: string };
+
+export function Authentication(props: {
+  needToUnlockOnly: boolean;
+  createUser: (payload: Credentials & { name: string }) => Promise<unknown>;
+  authenticate: (payload: Credentials) => Promise<unknown>;
+  unlockWithPasscode: (payload: { passcode: string }) => void;
+}) {
+  const [step, setStep] = useState(
     props.needToUnlockOnly ? AUTH_STEPS.ENTER_PASS : AUTH_STEPS.INITIAL
   );
 
-  const onCreateUser = async (newUserData: {
-    name: string;
-    alias: string;
-    passcode: string;
-  }) => {
+  const onCreateUser = async (
+    newUserData: Credentials & { name: string }
+  ) => {
     await props.createUser(newUserData);
     await props.authenticate(newUserData);
-  };
-
-  const onAuthenticate = async (payload: {
-    alias: string;
-    passcode: string;
-  }) => {
-    await props.authenticate(payload);
   };
 
   const toAuth = () => setStep(AUTH_STEPS.AUTHENTICATE);
@@ -37,24 +35,22 @@ export function Authentication(props) {
   const toWelcome = () => setStep(AUTH_STEPS.INITIAL);
 
   return (
-    <div class="bg-main">
-      <Switch>
-        <Match when={step() === AUTH_STEPS.INITIAL}>
-          <Welcome toAuth={toAuth} toCreateAccount={toCreateAccount} />
-        </Match>
-        <Match when={step() === AUTH_STEPS.CREATE_ACCOUNT}>
-          <CreateAccount createUser={onCreateUser} back={toWelcome} />
-        </Match>
-        <Match when={step() === AUTH_STEPS.AUTHENTICATE}>
-          <AuthenticatePanel back={toWelcome} authenticate={onAuthenticate} />
-        </Match>
-        <Match when={step() === AUTH_STEPS.ENTER_PASS}>
-          <EnterPasscode
-            back={toWelcome}
-            unlockWithPasscode={props.unlockWithPasscode}
-          />
-        </Match>
-      </Switch>
+    <div className="bg-main">
+      {step === AUTH_STEPS.INITIAL && (
+        <Welcome toAuth={toAuth} toCreateAccount={toCreateAccount} />
+      )}
+      {step === AUTH_STEPS.CREATE_ACCOUNT && (
+        <CreateAccount createUser={onCreateUser} back={toWelcome} />
+      )}
+      {step === AUTH_STEPS.AUTHENTICATE && (
+        <AuthenticatePanel back={toWelcome} authenticate={props.authenticate} />
+      )}
+      {step === AUTH_STEPS.ENTER_PASS && (
+        <EnterPasscode
+          back={toWelcome}
+          unlockWithPasscode={props.unlockWithPasscode}
+        />
+      )}
     </div>
   );
 }

@@ -1,247 +1,241 @@
 import {
-  batch,
-  createEffect,
   createContext,
+  useCallback,
   useContext,
-  createSignal,
-  Accessor,
-} from "solid-js";
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { initMessengerService } from "@/services/messaging";
 import { initMessengerTransportService } from "@/transport/messages";
 import { initMessageCryptoService } from "@/services/messageCryptoService";
+import { initMessagesUpdatesService } from "@/services/updatesService";
 import { getCurrentHashValue, normalizeByKey } from "./utils";
-import { Chat, Message } from "@/types/api";
+import { Message, User } from "@/types/api";
 import { MessengerChat } from "./types";
 import baton from "@/services/baton";
-import { initMessagesUpdatesService } from "@/services/updatesService";
 
-export const MessengerContext = createContext<{
-  chats: Accessor<MessengerChat[]>;
-  messages: Accessor<Message[]>;
-  currentCorrespondent: Accessor<Chat>;
+type MessengerContextValue = {
+  chats: MessengerChat[];
+  messages: Message[];
+  currentCorrespondent: MessengerChat | undefined;
   sendMessage: (message: string) => Promise<void>;
-}>();
+};
 
-export function MessengerContextProvider(props) {
-  const currentUser = props.currentUser;
-  const resetOnAuthTokenExpired = props.resetOnAuthTokenExpired;
-  const messageEncryptionService = initMessageCryptoService({
-    currentUserPrivateKey: props.privateKey(),
-  });
+export const MessengerContext = createContext<MessengerContextValue | null>(
+  null
+);
 
-  const msgService = initMessengerService({
-    transportService: initMessengerTransportService({
-      onAuthFail: () => resetOnAuthTokenExpired(),
-    }),
-    messageEncryptionService,
-  });
-
-  initMessagesUpdatesService({
-    onUpdate: (data: Message) => startPolling(data),
-    messageEncryptionService,
-    userIdentifier: currentUser().publicKey,
-  });
-
-  const [
-    currentOpenedCorrespondentPublicKey,
-    setCurrentOpenedCorrespondentPublicKey,
-  ] = createSignal(getCurrentHashValue());
-
-  addEventListener("hashchange", () => {
-    const currentHashValue = getCurrentHashValue();
-    setCurrentOpenedCorrespondentPublicKey(currentHashValue);
-  });
-
-  const [chats, setChats] = createSignal([]);
-  const [messages, setMessages] = createSignal({});
-  const [isInited, setIsInited] = createSignal(false);
-
-  const init = async () => {
-    if (!isInited()) {
-      const alias = new URLSearchParams(window.location.search).get("m");
-      //init
-      const chats = (await msgService.getChatsByUserId()) as MessengerChat[];
-      let currentChatMessages = [];
-      let correspondentPublicKey = "";
-      if (alias) {
-        const user = chats.find(({ user }) => user.alias === alias);
-        if (!user) {
-          // Unknown guy
-          const user = await msgService.getUserByAlias(alias);
-          if (user) {
-            chats.unshift({
-              user: {
-                id: user.id,
-                name: user.name,
-                publicKey: user.publicKey,
-                alias,
-              },
-              publicKey: user.publicKey,
-              lastMessage: {
-                text: `Type smth to ${user.name}`,
-              },
-            });
-            correspondentPublicKey = user.publicKey;
-          } else {
-            baton.error(`User ${user.name} doesn't exist`);
-          }
-        } else {
-          currentChatMessages = await msgService.getMessagesInChat(
-            user.publicKey
-          );
-          correspondentPublicKey = user.publicKey;
-        }
-      }
-
-      batch(() => {
-        setChats(normalizeByKey(chats, "publicKey"));
-        setMessages(
-          correspondentPublicKey
-            ? { [correspondentPublicKey]: currentChatMessages }
-            : {}
-        );
-        setIsInited(true);
-        if (correspondentPublicKey) {
-          window.location.hash = correspondentPublicKey;
-        }
-      });
-    }
-  };
-
-  createEffect(async () => {
-    if (currentUser() !== null) {
-      init();
-    }
-  });
-
-  async function startPolling(message: Message) {
-    try {
-      if (currentUser() !== null) {
-        const activeChatPublicKey = currentOpenedCorrespondentPublicKey();
-        const publicKey = message.sender;
-        if (publicKey === activeChatPublicKey) {
-          batch(() => {
-            setMessages((value) => ({
-              ...value,
-              ...{
-                [activeChatPublicKey]: value[activeChatPublicKey].concat([
-                  message,
-                ]),
-              },
-            }));
-            setChats((value) => {
-              return {
-                ...value,
-                ...{
-                  [publicKey]: Object.assign({}, value[publicKey], {
-                    lastMessage: message,
-                  }),
-                },
-              };
-            });
-          });
-        } else {
-          if (!chats()[publicKey]) {
-            // Unkown guy
-            const { name, alias } = await msgService.getUserbyPublicKey(
-              publicKey
-            );
-            const newChat = {
-              user: { name, publicKey, alias },
-              publicKey,
-              lastMessage: message,
-            };
-            setChats((value) => {
-              return {
-                ...value,
-                ...{
-                  [publicKey]: newChat,
-                },
-              };
-            });
-          } else {
-            setChats((value) => {
-              return {
-                ...value,
-                ...{
-                  [publicKey]: Object.assign({}, value[publicKey], {
-                    lastMessage: message,
-                  }),
-                },
-              };
-            });
-          }
-        }
-      }
-    } catch (error) {
-      console.error(error);
-    }
-  }
-
-  createEffect(async () => {
-    const inited = isInited();
-    const currentCorrespondentPublicKey = currentOpenedCorrespondentPublicKey();
-    if (
-      inited &&
-      currentCorrespondentPublicKey &&
-      !messages[currentCorrespondentPublicKey]
-    ) {
-      //init
-      const newMessages = await msgService.getMessagesInChat(
-        currentCorrespondentPublicKey
-      );
-      setMessages((messages) => ({
-        ...messages,
-        ...{ [currentCorrespondentPublicKey]: newMessages },
-      }));
-    }
-  });
-
-  async function send(message: string) {
-    const toPublicKey = currentOpenedCorrespondentPublicKey();
-    const result = await msgService.sendMessage({
-      toPublicKey,
-      message: message,
+export function MessengerContextProvider({
+  currentUser,
+  privateKey,
+  resetOnAuthTokenExpired,
+  children,
+}: {
+  currentUser: User;
+  privateKey: Uint8Array;
+  resetOnAuthTokenExpired: () => void;
+  children: ReactNode;
+}) {
+  const { messageEncryptionService, msgService } = useMemo(() => {
+    const messageEncryptionService = initMessageCryptoService({
+      currentUserPrivateKey: privateKey,
     });
+    const msgService = initMessengerService({
+      transportService: initMessengerTransportService({
+        onAuthFail: resetOnAuthTokenExpired,
+      }),
+      messageEncryptionService,
+    });
+    return { messageEncryptionService, msgService };
+  }, [privateKey, resetOnAuthTokenExpired]);
 
-    result.text = message;
+  const [activeKey, setActiveKey] = useState(getCurrentHashValue());
+  const [chats, setChats] = useState<Record<string, MessengerChat>>({});
+  const [messages, setMessages] = useState<Record<string, Message[]>>({});
+  const [isInited, setIsInited] = useState(false);
 
-    batch(() => {
+  // Latest values for socket handlers, which outlive a single render.
+  const activeKeyRef = useRef(activeKey);
+  const chatsRef = useRef(chats);
+  activeKeyRef.current = activeKey;
+  chatsRef.current = chats;
+
+  useEffect(() => {
+    const onHashChange = () => setActiveKey(getCurrentHashValue());
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  const initStarted = useRef(false);
+  useEffect(() => {
+    if (initStarted.current) return;
+    initStarted.current = true;
+
+    (async () => {
+      try {
+        const alias = new URLSearchParams(window.location.search).get("m");
+        const loadedChats =
+          (await msgService.getChatsByUserId()) as MessengerChat[];
+        let currentChatMessages: Message[] = [];
+        let currentChatId = "";
+        if (alias) {
+          const existing = loadedChats.find(({ user }) => user.alias === alias);
+          if (!existing) {
+            // Unknown guy
+            const user = await msgService.getUserByAlias(alias);
+            if (user) {
+              const { chatId } = await msgService.openChat(user.publicKey);
+              loadedChats.unshift({
+                chatId,
+                user: {
+                  id: user.id,
+                  name: user.name,
+                  publicKey: user.publicKey,
+                  alias,
+                },
+                publicKey: user.publicKey,
+                lastMessage: {
+                  text: `Type smth to ${user.name}`,
+                },
+              });
+              currentChatId = chatId;
+            } else {
+              baton.error(`User ${alias} doesn't exist`);
+            }
+          } else {
+            currentChatMessages = await msgService.getMessagesInChat(
+              existing.chatId,
+              existing.publicKey
+            );
+            currentChatId = existing.chatId;
+          }
+        }
+
+        setChats(normalizeByKey(loadedChats, "chatId"));
+        setMessages(currentChatId ? { [currentChatId]: currentChatMessages } : {});
+        setIsInited(true);
+        if (currentChatId) {
+          window.location.hash = currentChatId;
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    })();
+  }, [msgService]);
+
+  const setLastMessage = useCallback(
+    (chatId: string, lastMessage: MessengerChat["lastMessage"]) => {
+      setChats((value) => ({
+        ...value,
+        [chatId]: { ...value[chatId], lastMessage },
+      }));
+    },
+    []
+  );
+
+  const onUpdate = useCallback(
+    async (message: Message) => {
+      try {
+        const { chatId, sender: publicKey } = message;
+        if (chatId === activeKeyRef.current) {
+          setMessages((value) => ({
+            ...value,
+            [chatId]: (value[chatId] ?? []).concat([message]),
+          }));
+          setLastMessage(chatId, message);
+        } else if (!chatsRef.current[chatId]) {
+          // Unknown guy
+          const { name, alias } = await msgService.getUserbyPublicKey(
+            publicKey
+          );
+          const newChat = {
+            chatId,
+            user: { name, publicKey, alias },
+            publicKey,
+            lastMessage: message,
+          } as MessengerChat;
+          setChats((value) => ({ ...value, [chatId]: newChat }));
+        } else {
+          setLastMessage(chatId, message);
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    },
+    [msgService, setLastMessage]
+  );
+
+  useEffect(
+    () =>
+      initMessagesUpdatesService({
+        onUpdate,
+        messageEncryptionService,
+        userIdentifier: currentUser.publicKey,
+      }),
+    [onUpdate, messageEncryptionService, currentUser.publicKey]
+  );
+
+  useEffect(() => {
+    const correspondent = chatsRef.current[activeKey];
+    if (!isInited || !correspondent) return;
+    let stale = false;
+    msgService
+      .getMessagesInChat(activeKey, correspondent.publicKey)
+      .then((newMessages) => {
+        if (!stale) {
+          setMessages((value) => ({ ...value, [activeKey]: newMessages }));
+        }
+      })
+      .catch(console.error);
+    return () => {
+      stale = true;
+    };
+  }, [isInited, activeKey, msgService]);
+
+  const sendMessage = useCallback(
+    async (message: string) => {
+      const chatId = activeKeyRef.current;
+      const { publicKey: toPublicKey } = chatsRef.current[chatId];
+      const result = await msgService.sendMessage({
+        chatId,
+        toPublicKey,
+        message,
+      });
+      result.text = message;
+
       setMessages((value) => ({
         ...value,
-        ...{
-          [toPublicKey]: value[toPublicKey].concat(result),
-        },
+        [chatId]: (value[chatId] ?? []).concat(result),
       }));
+      setLastMessage(chatId, result);
+    },
+    [msgService, setLastMessage]
+  );
 
-      setChats((value) => {
-        return {
-          ...value,
-          ...{
-            [toPublicKey]: Object.assign({}, value[toPublicKey], {
-              lastMessage: result,
-            }),
-          },
-        };
-      });
-    });
-  }
+  const value = useMemo<MessengerContextValue>(
+    () => ({
+      chats: Object.values(chats),
+      messages: messages[activeKey] ?? [],
+      currentCorrespondent: chats[activeKey],
+      sendMessage,
+    }),
+    [chats, messages, activeKey, sendMessage]
+  );
 
   return (
-    <MessengerContext.Provider
-      value={{
-        chats: () => Object.values(chats()),
-        messages: () => messages()[currentOpenedCorrespondentPublicKey()],
-        currentCorrespondent: () =>
-          chats()[currentOpenedCorrespondentPublicKey()],
-        sendMessage: send,
-      }}
-    >
-      {props.children}
+    <MessengerContext.Provider value={value}>
+      {children}
     </MessengerContext.Provider>
   );
 }
 
 export function useMessenger() {
-  return useContext(MessengerContext);
+  const context = useContext(MessengerContext);
+  if (!context) {
+    throw new Error("useMessenger must be used within MessengerContextProvider");
+  }
+  return context;
 }

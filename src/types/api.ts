@@ -7,7 +7,7 @@ export type User = {
 };
 
 export type Chat = {
-  id: number;
+  chatId: string;
   publicKey: PublicKey;
   user: User;
   lastMessage: Message;
@@ -15,9 +15,10 @@ export type Chat = {
 
 export type Message = {
   id: number;
+  chatId: string;
   sender: string;
   text: string;
   sentAt: string;
 };
 
-export type MessagesPollingUpdates = Record<PublicKey, Message[]>;
+export type MessagesPollingUpdates = Record<string, Message[]>;

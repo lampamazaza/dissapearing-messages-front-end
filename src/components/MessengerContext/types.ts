@@ -1,6 +1,6 @@
 import { Chat } from "@/types/api";
 
-type TemporalChat = Omit<Chat, "id" | "lastMessage"> & {
+type TemporalChat = Omit<Chat, "lastMessage"> & {
   lastMessage: { text: string };
 };
 

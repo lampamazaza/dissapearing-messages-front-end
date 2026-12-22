@@ -1,17 +1,14 @@
 import "./styles/index.css";
-import { render } from "solid-js/web";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
 
 import App from "./App";
 import { AuthenticationContextProvider } from "./components/Authentication/AuthenticationContext/AuthenticationContext";
 
-const root = document.getElementById("root");
-root.innerHTML = "";
-
-render(
-  () => (
+createRoot(document.getElementById("root") as HTMLElement).render(
+  <StrictMode>
     <AuthenticationContextProvider>
-        <App />
+      <App />
     </AuthenticationContextProvider>
-  ),
-  root as HTMLElement
+  </StrictMode>
 );

@@ -1,10 +1,6 @@
-import type { Component } from "solid-js";
-import { ConversationItem } from "@/components/ConversationItem";
-import { For, Show } from "solid-js";
-
-export const NoChats: Component = () => {
+export const NoChats = () => {
   return (
-    <div class="flex items-center justify-center h-full">
+    <div className="flex items-center justify-center h-full">
       🤔 No active chats
     </div>
   );

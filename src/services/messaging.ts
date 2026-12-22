@@ -1,11 +1,14 @@
-import { Chat, User, Message, MessagesPollingUpdates } from "@/types/api";
+import { Chat, User, Message } from "@/types/api";
 import { IMessageTransport } from "@/transport/messages";
 import { IMessageEncryptionService } from "@/services/messageCryptoService";
 
 interface IMessageService {
   getChatsByUserId: () => Promise<Chat[]>;
-  // pollingSubscriber: () => Promise<MessagesPollingUpdates>;
-  getMessagesInChat: (publicKey: string) => Promise<Message[]>;
+  getMessagesInChat: (
+    chatId: string,
+    correspondentPublicKey: string
+  ) => Promise<Message[]>;
+  openChat: (toPublicKey: string) => Promise<{ chatId: string }>;
   getUserByAlias: (alias: string) => Promise<User>;
   sendMessage: (user) => Promise<Message>;
   getUserbyPublicKey: (publicKey: string) => Promise<User>;
@@ -37,20 +40,28 @@ export function initMessengerService({
     return transportService.getUserbyPublicKey(publicKey);
   }
 
-  async function getMessagesInChat(publicKey) {
-    const messages = await transportService.getMessagesInChat(publicKey);
+  async function openChat(toPublicKey: string) {
+    return transportService.openChat(toPublicKey);
+  }
+
+  async function getMessagesInChat(chatId, correspondentPublicKey) {
+    const messages = await transportService.getMessagesInChat(chatId);
     messages.forEach((message) => {
-      message.text = messageEncryptionService.decrypt(message.text, publicKey);
+      message.text = messageEncryptionService.decrypt(
+        message.text,
+        correspondentPublicKey
+      );
     });
     return messages;
   }
 
   async function sendMessage(payload: {
+    chatId: string;
     toPublicKey: string;
     message: string;
   }) {
     return transportService.sendMessage({
-      toPublicKey: payload.toPublicKey,
+      chatId: payload.chatId,
       message: messageEncryptionService.encrypt(
         payload.message,
         payload.toPublicKey
@@ -58,25 +69,11 @@ export function initMessengerService({
     });
   }
 
-  // async function pollingSubscriber() {
-  //   const messagesMap = await transportService.pollingSubscriber();
-  //   for (let publicKey in messagesMap) {
-  //     messagesMap[publicKey].forEach((message) => {
-  //       message.text = messageEncryptionService.decrypt(
-  //         message.text,
-  //         message.sender
-  //       );
-  //     });
-  //   }
-
-  //   return messagesMap;
-  // }
-
   return {
     getChatsByUserId,
     getMessagesInChat,
+    openChat,
     sendMessage,
-    // pollingSubscriber,
     getUserByAlias,
     getUserbyPublicKey,
   };

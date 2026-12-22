@@ -3,7 +3,7 @@
  */
 export function Spinner() {
   return (
-    <div class="s">
+    <div className="s">
       <div></div>
     </div>
   );

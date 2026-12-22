@@ -1,19 +1,16 @@
 import { defineConfig } from "vite";
-import solidPlugin from "vite-plugin-solid";
-import path from "path";
+import react from "@vitejs/plugin-react";
+import { fileURLToPath } from "node:url";
+
 export default defineConfig({
-  plugins: [solidPlugin()],
+  plugins: [react()],
   server: {
     port: 8001,
-    host: true
-  },
-  build: {
-    target: "esnext",
-    polyfillDynamicImport: false,
+    host: true,
   },
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
 });

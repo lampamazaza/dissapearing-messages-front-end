@@ -1,8 +1,7 @@
-export const shareNative = async (text: string, url: string) => {
+export const shareNative = async (url: string) => {
   try {
     return await window.navigator.share({
       title: "Secret Messenger",
-      text,
       url,
     });
   } catch (error) {
